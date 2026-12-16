@@ -66,10 +66,10 @@ fi
 rm -rf "$LOGDIR"
 mkdir -p "$LOGDIR"
 printf '*\n' > "$LOGDIR/.gitignore"
-printf 'MODE: untested\nREASON: waiting for global lock\n' > "$LOGDIR/summary.txt"
+printf 'MODE: untested\nREASON: checks not finished (or waiting for the act lock)\n' > "$LOGDIR/summary.txt"
 
 # ---- Global lock -------------------------------------------------------------
-# Serializes /commit invocations across all repos. Required because act names
+# Serializes act runs across all repos (not make check or bare mode). Required because act names
 # containers from workflow+job only (no repo path), so concurrent runs in repos
 # with identically named workflows would collide.
 #
@@ -104,8 +104,8 @@ release_lock() {
   rm -rf "$LOCKDIR"
 }
 
-acquire_lock
-trap release_lock EXIT
+# Taken only on the act path (below): `make check` and bare mode share no global resource, so a commit in one repo
+# never waits for another repo's make check.
 
 now_iso() {
   date -u '+%Y-%m-%dT%H:%M:%SZ'
@@ -505,13 +505,18 @@ run_bare_mode() {
 # doesn't apply, enter bare mode and propagate the DOCKER_HOST diagnostic so
 # the user sees why act was skipped.
 docker_host_diagnostic=""
+docker_ok=false
 if resolve_docker_host; then
-  reap_stale_act_containers
+  docker_ok=true
 else
   docker_host_diagnostic="$DOCKER_HOST_REASON"
 fi
 
 if try_act_mode; then
+  # The lock covers the reap too: it removes every act-* container, including a concurrent run's.
+  acquire_lock
+  trap release_lock EXIT
+  if $docker_ok; then reap_stale_act_containers; fi
   if run_act_mode; then
     exit 0
   fi
