@@ -118,6 +118,24 @@ def repos_under(directory):
     return found
 
 
+def repos_with_record(directory):
+    """Immediate subdirectories of directory that hold a record directory.
+
+    A stat per subdirectory and no git: a purge only has work in a repo that
+    already has a record, and git in every sibling overran the hook timeout,
+    which orphaned the git children.
+    """
+    try:
+        names = os.listdir(directory)
+    except OSError:
+        return set()
+    return {
+        os.path.normpath(os.path.join(directory, name))
+        for name in names
+        if os.path.isdir(os.path.join(directory, name, RECORD_DIR))
+    }
+
+
 def submodules(repo):
     """Work-tree roots of the checked-out submodules of repo, recursively.
 
@@ -128,6 +146,9 @@ def submodules(repo):
     back to whoever wrote the message. record() skips clean ones, purge() then
     reaches them, and a skip marker scripts/commit leaves there gets consumed.
     """
+    # `submodule foreach` costs ~2 s on a repo that has them; skip it without .gitmodules.
+    if not os.path.isfile(os.path.join(repo, ".gitmodules")):
+        return set()
     out = git(repo, "submodule", "--quiet", "foreach", "--recursive", 'echo "$displaypath"')
     if not out:
         return set()
@@ -192,18 +213,9 @@ def purge_repos(payload):
     if top:
         parent = os.path.dirname(top)
         if parent and parent != top:
-            repos |= repos_under(parent)
+            repos |= repos_with_record(parent)
     elif not in_sandbox(cwd):
-        # A directory of repos: no git per subdirectory, only a stat for the
-        # record directory, so just the repos holding a record are purged.
-        try:
-            names = os.listdir(cwd)
-        except OSError:
-            names = []
-        for name in names:
-            path = os.path.join(cwd, name)
-            if os.path.isdir(os.path.join(path, RECORD_DIR)):
-                repos.add(os.path.normpath(path))
+        repos |= repos_with_record(cwd)
     return repos
 
 
