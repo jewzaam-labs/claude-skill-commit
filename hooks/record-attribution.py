@@ -134,6 +134,12 @@ def submodules(repo):
     return {os.path.normpath(os.path.join(repo, line)) for line in out.splitlines() if line}
 
 
+def in_sandbox(path):
+    """True if path is /sandbox or a child of it."""
+    path = path.replace("\\", "/").rstrip("/")
+    return path == "/sandbox" or path.startswith("/sandbox/")
+
+
 def candidate_repos(payload):
     """Every repo this hook fire could concern.
 
@@ -143,12 +149,15 @@ def candidate_repos(payload):
     cwd = payload.get("cwd") or os.getcwd()
     found = set()
 
-    # A cwd outside any repo (e.g. a session started in a directory *of*
-    # repos) is not scanned: that spawned git in every subdirectory on every
-    # tool call. Repos the tool touched are still found from its paths below.
     top = toplevel(cwd)
     if top:
         found.add(top)
+    elif in_sandbox(cwd):
+        # A sandbox session starts in a directory *of* repos, not in one.
+        found |= repos_under(cwd)
+    # Outside a sandbox a non-repo cwd is not scanned: that spawned git in
+    # every subdirectory on every tool call. Repos the tool touched are still
+    # found from its paths below.
 
     for match in ABS_PATH.findall(json.dumps(payload.get("tool_input") or {})):
         match = os.path.normpath(match)
@@ -184,7 +193,7 @@ def purge_repos(payload):
         parent = os.path.dirname(top)
         if parent and parent != top:
             repos |= repos_under(parent)
-    else:
+    elif not in_sandbox(cwd):
         # A directory of repos: no git per subdirectory, only a stat for the
         # record directory, so just the repos holding a record are purged.
         try:

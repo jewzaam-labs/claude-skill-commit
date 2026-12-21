@@ -330,6 +330,22 @@ def main():
             [sys.executable, HOOK], input="not json", capture_output=True, text=True
         )
         check(result.returncode == 0, "bad payload exited %s" % result.returncode)
+
+        # --- only a /sandbox cwd gets the directory-of-repos scan ---
+        # /sandbox cannot be created here, so drive the module directly.
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("record_attribution", HOOK)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        scanned = []
+        mod.toplevel = lambda path: None
+        mod.repos_under = lambda directory: scanned.append(directory) or set()
+        mod.candidate_repos({"cwd": "/sandbox/work"})
+        check(scanned == ["/sandbox/work"], "sandbox cwd not scanned: %r" % scanned)
+        del scanned[:]
+        for outside in ("/home/u/source", "/sandboxes/x", "C:\\Users\\u\\source"):
+            mod.candidate_repos({"cwd": outside})
+        check(scanned == [], "non-sandbox cwd scanned: %r" % scanned)
     finally:
         shutil.rmtree(root, ignore_errors=True)
 
