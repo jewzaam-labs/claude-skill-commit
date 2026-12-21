@@ -171,8 +171,13 @@ def main():
             each.git("commit", "-qm", "seed")
         beta.write("only-beta.txt", "changed\n")
         write_transcript(transcript, "claude-opus-5")
-        # cwd is the directory *of* repos, as in a sandbox.
+        # cwd is the directory *of* repos, as in a sandbox. With no path in the
+        # payload nothing is scanned, so nothing is recorded anywhere.
         fire("PostToolUse", root, tool="Bash", transcript=transcript)
+        check(beta.records() == [], "non-repo cwd scanned siblings: %r" % beta.records())
+        # A path naming the repo reaches it.
+        fire("PostToolUse", root, tool="Bash", transcript=transcript,
+             tool_input={"command": "cat %s" % os.path.join(beta.path, "only-beta.txt")})
         check(
             not os.path.exists(os.path.join(alpha.path, ".commit-attribution")),
             "clean sibling got attribution metadata",
