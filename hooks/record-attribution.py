@@ -143,12 +143,12 @@ def candidate_repos(payload):
     cwd = payload.get("cwd") or os.getcwd()
     found = set()
 
+    # A cwd outside any repo (e.g. a session started in a directory *of*
+    # repos) is not scanned: that spawned git in every subdirectory on every
+    # tool call. Repos the tool touched are still found from its paths below.
     top = toplevel(cwd)
     if top:
         found.add(top)
-    else:
-        # A sandbox session starts in a directory *of* repos, not in one.
-        found |= repos_under(cwd)
 
     for match in ABS_PATH.findall(json.dumps(payload.get("tool_input") or {})):
         match = os.path.normpath(match)
