@@ -186,6 +186,18 @@ def main():
               "changed repo not attributed before Stop: %r" % beta.records())
         fire("Stop", root)
         check(beta.records() == ["Claude Code|claude-opus-5"], "beta: %r" % beta.records())
+        # Stop from a non-repo cwd purges a recorded repo whose change was reverted.
+        gamma = Repo(root, "gamma")
+        gamma.write("seed.txt", "seed\n")
+        gamma.git("add", "-A")
+        gamma.git("commit", "-qm", "seed")
+        gamma.write("temp.txt", "x\n")
+        fire("PostToolUse", root, tool="Bash", transcript=transcript,
+             tool_input={"command": "cat %s" % os.path.join(gamma.path, "temp.txt")})
+        check(gamma.records() == ["Claude Code|claude-opus-5"], "gamma not recorded: %r" % gamma.records())
+        os.remove(os.path.join(gamma.path, "temp.txt"))
+        fire("Stop", root)
+        check(gamma.records() == [], "stale record after revert, non-repo cwd: %r" % gamma.records())
         check(alpha.records() == [], "untouched repo recorded: %r" % alpha.records())
         check(
             not os.path.exists(os.path.join(alpha.path, ".commit-attribution")),

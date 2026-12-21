@@ -178,11 +178,23 @@ def purge_repos(payload):
     shows up, widen here rather than tracking repos across events.
     """
     repos = candidate_repos(payload)
-    top = toplevel(payload.get("cwd") or os.getcwd())
+    cwd = payload.get("cwd") or os.getcwd()
+    top = toplevel(cwd)
     if top:
         parent = os.path.dirname(top)
         if parent and parent != top:
             repos |= repos_under(parent)
+    else:
+        # A directory of repos: no git per subdirectory, only a stat for the
+        # record directory, so just the repos holding a record are purged.
+        try:
+            names = os.listdir(cwd)
+        except OSError:
+            names = []
+        for name in names:
+            path = os.path.join(cwd, name)
+            if os.path.isdir(os.path.join(path, RECORD_DIR)):
+                repos.add(os.path.normpath(path))
     return repos
 
 
