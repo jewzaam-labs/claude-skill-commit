@@ -76,10 +76,18 @@ printf 'MODE: untested\nREASON: checks not finished (or waiting for the act lock
 # Uses mkdir as the lock primitive — it fails atomically if the directory
 # already exists, and works on every platform (Linux, macOS, Windows/MSYS2).
 # A PID file inside the lock dir detects stale locks from crashed processes.
-LOCKDIR="/tmp/claude-commit-skill.lock"
+# Per-user, mode 700 parent: a fixed world-writable /tmp name lets another local
+# user pre-create the lock and block every act run.
+LOCKROOT="${XDG_RUNTIME_DIR:-/tmp}/claude-commit-skill-$(id -u)"
+LOCKDIR="$LOCKROOT/lock"
 PIDFILE="$LOCKDIR/pid"
 
 acquire_lock() {
+  mkdir -p -m 700 "$LOCKROOT" 2>/dev/null
+  if [ -L "$LOCKROOT" ] || [ ! -O "$LOCKROOT" ]; then
+    echo "Error: lock directory $LOCKROOT is not owned by this user" >&2
+    exit 1
+  fi
   while ! mkdir "$LOCKDIR" 2>/dev/null; do
     if [ -f "$PIDFILE" ]; then
       local owner

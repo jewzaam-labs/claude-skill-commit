@@ -61,6 +61,11 @@ MUTATORS = {"Agent", "Bash", "Edit", "MultiEdit", "NotebookEdit", "Task", "Write
 
 PURGE_EVENTS = {"Stop", "SessionEnd"}
 
+# What may appear in a recorded label or model. The record is a `label|model`
+# line list that scripts/commit turns into commit trailers, so a "|", newline,
+# parenthesis or control character would forge or garble a trailer.
+SAFE_FIELD = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/\[\] +-]{0,127}", re.ASCII)
+
 # Absolute paths as they appear in a serialised tool_input. Deliberately loose:
 # a false candidate costs one `git rev-parse` that returns nothing. A Windows
 # path needs its drive letter to match: json.dumps doubles each backslash, and a
@@ -293,6 +298,8 @@ def record_path(repo, create):
 
 def record(repo, label, model):
     """Append one author line when the repo has work, unless already there."""
+    if not (SAFE_FIELD.fullmatch(label) and SAFE_FIELD.fullmatch(model)):
+        return
     status = git(repo, "status", "--porcelain")
     # Sandbox cwd can make every sibling repo a candidate. Keep clean repos
     # untouched because timestamp-based sync sees the metadata dir as a change.
@@ -371,8 +378,6 @@ def main():
             purge(repo)
         return
 
-    repos = candidate_repos(payload)
-
     tool = payload.get("tool_name")
     if tool is not None and tool not in MUTATORS:
         return
@@ -380,6 +385,7 @@ def main():
     model = authoring_model(payload)
     if not model:
         return
+    repos = candidate_repos(payload)
     label = tool_label(sys.argv[1] if len(sys.argv) > 1 else "")
     for repo in repos:
         if consume_skip(repo):
