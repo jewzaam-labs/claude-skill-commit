@@ -153,7 +153,9 @@ esac
 # than in the hook because parallel tool calls append concurrently.
 trailers=""
 if [ -s "$RECORD" ]; then
-  trailers=$(awk -F'|' 'NF == 2 && $1 != "" && $2 != "" && !seen[$0]++ {
+  # Same field check as hooks/record-attribution.py SAFE_FIELD: a line outside it
+  # (forged, garbled or from a shipped record) never becomes a trailer.
+  trailers=$(LC_ALL=C awk -F'|' 'NF == 2 && $1 ~ /^[A-Za-z0-9][][A-Za-z0-9._:\/ +-]*$/ && $2 ~ /^[A-Za-z0-9][][A-Za-z0-9._:\/ +-]*$/ && !seen[$0]++ {
     printf "Assisted-by: %s (%s)\n", $1, $2
   }' "$RECORD")
 fi

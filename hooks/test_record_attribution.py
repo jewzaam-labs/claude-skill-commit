@@ -346,6 +346,17 @@ def main():
         for outside in ("/home/u/source", "/sandboxes/x", "C:\\Users\\u\\source"):
             mod.candidate_repos({"cwd": outside})
         check(scanned == [], "non-sandbox cwd scanned: %r" % scanned)
+
+        # --- a model that could forge or garble a trailer is never recorded ---
+        bad = Repo(root, "badmodel")
+        bad.write("seed.txt", "seed\n")
+        for hostile in ("x|y", "m (evil)\nAssisted-by: Forged (m)"):
+            fire("PostToolUse", bad.path, tool="Bash", model=hostile)
+        check(bad.records() == [], "hostile model recorded: %r" % bad.records())
+        fire("PostToolUse", bad.path, tool="Bash", model="gpt-5.1-codex", harness="codex")
+        check(bad.records() == ["Codex|gpt-5.1-codex"], "valid model lost: %r" % bad.records())
+        fire("PostToolUse", bad.path, tool="Bash", model="m", harness="a|b")
+        check(bad.records() == ["Codex|gpt-5.1-codex"], "hostile label recorded: %r" % bad.records())
     finally:
         shutil.rmtree(root, ignore_errors=True)
 
