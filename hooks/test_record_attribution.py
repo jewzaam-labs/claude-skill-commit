@@ -151,7 +151,7 @@ def main():
         check(codex.records() == ["Codex|gpt-5-codex"], "codex purged early: %r" % codex.records())
 
         # --- explicit harness argument beats payload shape; unknown names pass through ---
-        for harness, expected in (("claude", "Claude Code|m1"), ("opencode", "opencode|m1")):
+        for harness, expected in (("claude", "Claude Code|m1"), ("opencode", "OpenCode|m1"), ("newharness", "newharness|m1")):
             named = Repo(root, "named-" + harness)
             named.write("change.txt", "wrote this\n")
             fire("PostToolUse", named.path, model="m1", harness=harness)
