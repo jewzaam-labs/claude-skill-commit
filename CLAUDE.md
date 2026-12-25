@@ -11,9 +11,9 @@ Shared Claude Code and Codex skill for creating commits from staged changes. Cla
 - `hooks/` — the attribution hook and its registration, for both harnesses. `record-attribution.py` is the hook; `register.claude.json` and `register.codex.json` are its registration as data; `test_record_attribution.py` is its self-check. Not invoked by the skill. See `attribution-plan.md` for the design and what is still open.
 - `references/commit-message-prompt.md` — the full commit-message guidance consumed by the configured harness.
 
-## No build system
+## Checks
 
-No Makefile and no dependencies. `scripts/commit` is tested by invoking it in a target repo with staged changes; it writes to `.tmp-commit-skill/` in whichever cwd you run it from.
+Makefile holds only the check targets used by CI (`make check`); no dependencies beyond pymarkdownlnt for linting. `scripts/commit` is tested by invoking it in a target repo with staged changes; it writes to `.tmp-commit-skill/` in whichever cwd you run it from.
 
 The one automated check is `python3 hooks/test_record_attribution.py`. It drives the hook the way a harness does — a JSON payload on stdin — so the Claude and Codex payload shapes are part of what is tested rather than an internal API. Run it after touching the hook. It sets `GIT_CONFIG_GLOBAL`/`GIT_CONFIG_SYSTEM` to `/dev/null`, because a host that signs commits by ssh would otherwise fail the test's own commits and a sandbox has no `ssh-keygen` at all.
 
