@@ -17,4 +17,6 @@ Run the installed skill's `scripts/commit` from the target repository root. The 
 
 Do not run validation separately. Do not generate the commit message yourself. Do not run `git commit`, `git add`, `git push`, or `git commit --amend` yourself. The script is the authority for all of those workflow decisions.
 
+If the harness returns an invalid message (bad type, title over 72 characters, code fence, empty), the script retries once with the specific problem appended to the prompt, keeping the first attempt as `message.raw.1` in the log directory. Do not retry yourself.
+
 Report the script's output to the user. If it exits non-zero, report the failure and log path, then stop. If it succeeds, report the created commit and log path, and stop.
