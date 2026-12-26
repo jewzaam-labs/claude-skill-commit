@@ -70,12 +70,8 @@ message_prompt() {
 # long" before the harness starts, on a machine whose ARG_MAX is 2 MiB. Both
 # harnesses read a prompt from stdin: `claude -p` with no positional prompt,
 # and `codex exec -`.
-generate_message() {
-  local prompt="$LOGDIR/message-prompt.txt"
-  local output="$LOGDIR/message.raw"
-  message_prompt > "$prompt"
-  echo "Generating commit message with $HARNESS/$MODEL..."
-
+run_harness() {
+  # Reads $prompt and writes $output of the calling generate_message.
   case "$HARNESS" in
     claude)
       command -v claude >/dev/null 2>&1 || {
@@ -107,25 +103,56 @@ generate_message() {
       ;;
   esac
 
+}
+
+# Sets $problem to what is wrong with the first line of the message in $output,
+# empty when it conforms. Also leaves $title and $used (the type as written).
+check_message() {
   sed -e '1{/^[[:space:]]*$/d;}' -e '${/^[[:space:]]*$/d;}' "$output" > "$LOGDIR/message.txt"
-  local title
   title=$(head -n1 "$LOGDIR/message.txt")
-  if [ -z "$title" ] || grep -q '^Assisted-by:' "$LOGDIR/message.txt" ||
-     [[ "$title" == *'```'* ]] ||
-     ! [[ "$title" =~ ^($TYPES)(\([^()]+\))?(!)?:[[:space:]][^[:space:]].*$ ]] ||
-     [ "${#title}" -gt 72 ]; then
-    # Name the bad type when that is the problem. Guidance asking for a type
-    # off the list is the likeliest cause — a harness follows the author over
-    # the rules — and the generic message below sends the reader to a log to
-    # work out something the script already knows.
-    # Captured before the next [[ =~ ]], which overwrites BASH_REMATCH.
-    local used=""
-    if [[ "$title" =~ ^([a-zA-Z]+)(\([^()]+\))?!?: ]]; then
-      used="${BASH_REMATCH[1]}"
-    fi
-    if [ -n "$used" ] && ! [[ "$used" =~ ^($TYPES)$ ]]; then
+  used=""
+  problem=""
+  # Captured before the next [[ =~ ]], which overwrites BASH_REMATCH.
+  if [[ "$title" =~ ^([a-zA-Z]+)(\([^()]+\))?!?: ]]; then
+    used="${BASH_REMATCH[1]}"
+  fi
+  if [ -z "$title" ]; then
+    problem="the message is empty"
+  elif grep -q '^Assisted-by:' "$LOGDIR/message.txt"; then
+    problem="the message contains an Assisted-by line, which must not be written"
+  elif [[ "$title" == *'```'* ]]; then
+    problem="the message contains a code fence"
+  elif [ -n "$used" ] && ! [[ "$used" =~ ^($TYPES)$ ]]; then
+    # Guidance asking for a type off the list is the likeliest cause: a
+    # harness follows the author over the rules.
+    problem="type '$used' is not in the allowed list (${TYPES//|/ })"
+  elif ! [[ "$title" =~ ^($TYPES)(\([^()]+\))?(!)?:[[:space:]][^[:space:]].*$ ]]; then
+    problem="the first line does not match 'type(scope): subject' with a type from: ${TYPES//|/ }"
+  elif [ "${#title}" -gt 72 ]; then
+    problem="the first line is ${#title} characters, the limit is 72"
+  fi
+}
+
+generate_message() {
+  local prompt="$LOGDIR/message-prompt.txt"
+  local output="$LOGDIR/message.raw"
+  local title used problem
+  message_prompt > "$prompt"
+  echo "Generating commit message with $HARNESS/$MODEL..."
+  run_harness || return 1
+  check_message
+  if [ -n "$problem" ]; then
+    # One retry that tells the harness exactly what was wrong; the first
+    # attempt's output is kept for debugging.
+    echo "Commit message invalid ($problem). Retrying once..." >&2
+    cp "$output" "$LOGDIR/message.raw.1"
+    printf '\n--- CORRECTION ---\nYour previous reply was rejected: %s.\nReturn only the commit message, with a conforming first line of no more than 72 characters, imperative mood, lowercase start, no trailing period.\n--- END CORRECTION ---\n' "$problem" >> "$prompt"
+    run_harness || return 1
+    check_message
+  fi
+  if [ -n "$problem" ]; then
+    [ -z "$used" ] || [[ "$used" =~ ^($TYPES)$ ]] ||
       echo "Commit type '$used' is not allowed. Use one of: ${TYPES//|/ }" >&2
-    fi
     echo "Harness returned an invalid commit message. See $output" >&2
     return 1
   fi
