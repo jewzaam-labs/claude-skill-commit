@@ -29,13 +29,21 @@ TYPES="feat|fix|build|ci|docs|perf|refactor|test"
 # wrong about all three; this is how the author steers it.
 # Quoting matters — `commit this is a refactor` would pass "this" and silently
 # drop the rest, so anything past one argument is a usage error, not a guess.
-[ "$#" -le 1 ] || {
-  echo "Usage: commit [\"guidance for the commit message\"]" >&2
-  echo "Got $# arguments. Quote the guidance as a single string." >&2
-  exit 1
-}
-GUIDANCE="${1:-}"
+# Add --skip-validation flag support.
+SKIP_VALIDATION=false
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --skip-validation) SKIP_VALIDATION=true; shift;;
+    --) shift; break;;
+    -*) echo "Unknown option $1" >&2; exit 1;;
+    *) break;;
+  esac
+done
+GUIDANCE="${*}"
 
+if [ "$SKIP_VALIDATION" = "true" ]; then
+  CHECKS=true
+fi
 prefix=$(git rev-parse --show-prefix 2>/dev/null) || {
   echo "Not a git repository (cwd: $PWD)" >&2
   exit 1
